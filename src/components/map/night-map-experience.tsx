@@ -18,10 +18,12 @@ import {
   Wind,
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { Circle, CircleMarker, MapContainer, Marker, Polygon, Polyline, TileLayer, Tooltip } from "react-leaflet";
+import { Circle, CircleMarker, MapContainer, Marker, Polygon, Polyline, TileLayer, Tooltip, useMap } from "react-leaflet";
 
 import { interventions } from "@/lib/data/interventions";
 import { neighborhoods, torontoCenter } from "@/lib/data/neighborhoods";
+import { globalTop10VulnerableLocations } from "@/lib/data/global-top10";
+import { cityNeighborhoods } from "@/lib/data/city-neighborhoods";
 import {
   computePotentialCoolingC,
   getTopNhviDrivers,
@@ -30,7 +32,7 @@ import {
 } from "@/lib/nhvi";
 import { Neighborhood } from "@/lib/types";
 
-import { AiInsightCard } from "@/components/ui/ai-insight-card";
+import { ContextualAiDrawer, type ContextualAiRequest } from "@/components/ui/contextual-ai-drawer";
 import { RiskPill } from "@/components/ui/risk-pill";
 
 type LayerKey =
@@ -372,7 +374,29 @@ function buildWindArrowIcon(directionToDeg: number, color: string) {
   });
 }
 
+function MapRecenter({ center, zoom }: { center: [number, number]; zoom: number }) {
+  const map = useMap();
+  useEffect(() => {
+    map.setView(center, zoom, { animate: true, duration: 1.2 });
+  }, [center, zoom, map]);
+  return null;
+}
+
+const cityOptions = [
+  { id: "toronto", label: "Toronto, Canada", center: [43.7001, -79.4163] as [number, number], zoom: 11 },
+  ...globalTop10VulnerableLocations.map((c) => ({
+    id: c.id,
+    label: `${c.country}, ${c.capital}`,
+    center: [c.latitude, c.longitude] as [number, number],
+    zoom: 11,
+  })),
+];
+
 export function NightMapExperience() {
+  const [aiRequest, setAiRequest] = useState<ContextualAiRequest | null>(null);
+  const [selectedCityId, setSelectedCityId] = useState("toronto");
+  const activeCity = cityOptions.find((c) => c.id === selectedCityId) ?? cityOptions[0];
+  const isToronto = selectedCityId === "toronto";
   const [selectedNeighborhoodId, setSelectedNeighborhoodId] = useState("moss-park");
   const implementationProgress = 100;
   const [operationalLayersData, setOperationalLayersData] =
@@ -581,18 +605,58 @@ export function NightMapExperience() {
   return (
     <main className="space-y-6 pb-16 pt-6 md:space-y-8 md:pt-8">
       <section className="grid items-start gap-6 xl:grid-cols-[1.1fr_0.9fr]">
-        <article className="nb-card nb-card-glow space-y-4">
+        <article
+          className="nb-card nb-card-glow space-y-4"
+          onDoubleClick={() => {
+            setAiRequest({
+              mode: "map",
+              title: "Map Signal Interpreter",
+              subtitle: "Explains what current map overlays indicate and which actions are highest priority.",
+              context: {
+                ...mapAiContext,
+                widgetType: "toronto-map-canvas",
+                activeLayers: layers,
+                selectedNeighborhoodId,
+              },
+              defaultQuestion:
+                "Interpret this map state and recommend immediate, short-term, and medium-term actions for this neighborhood.",
+              suggestions: [
+                "Which overlays are driving the highest risk signal right now?",
+                "How should teams prioritize alerts, cooling, and outreach tonight?",
+                "Summarize this map in plain language for community partners.",
+                "What uncertainty caveats should be included with this interpretation?",
+              ],
+              visualContextTargetId: "toronto-night-map-panel",
+              visualContextLabel: "Toronto night heat map",
+            });
+          }}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="nb-kicker">Interactive Vulnerability Atlas</p>
               <h1 className="font-display text-3xl font-semibold tracking-tight text-white md:text-4xl">
-                Toronto night heat, block by block
+                {activeCity.label} — Night Heat Atlas
               </h1>
             </div>
-            <div className="rounded-xl border border-cyan-300/20 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-100">
-              Intervention scenario is set to full implementation for a cleaner readout.
+            <div className="flex items-center gap-3">
+              <select
+                value={selectedCityId}
+                onChange={(e) => setSelectedCityId(e.target.value)}
+                className="rounded-xl border border-cyan-300/30 bg-slate-900/90 px-3 py-2 text-sm text-cyan-100 outline-none transition focus:border-cyan-400/60"
+              >
+                {cityOptions.map((c) => (
+                  <option key={c.id} value={c.id}>{c.label}</option>
+                ))}
+              </select>
+              <div className="rounded-xl border border-cyan-300/20 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-100">
+                {isToronto ? "Full implementation scenario" : "City overview"}
+              </div>
             </div>
           </div>
+
+          <p className="text-xs text-cyan-100/90">
+            Double-click the map canvas or neighborhood analytics cards to open a contextual AI explanation drawer.
+          </p>
 
           <div className="grid gap-4 md:grid-cols-3">
             <div className="rounded-xl border border-white/10 bg-slate-950/65 p-4">
@@ -609,13 +673,17 @@ export function NightMapExperience() {
             </div>
           </div>
 
-          <div className="relative rounded-3xl border border-white/10 bg-[#050911] p-2 shadow-[0_0_70px_rgba(14,165,233,0.14)]">
+          <div
+            id="toronto-night-map-panel"
+            className="relative rounded-3xl border border-white/10 bg-[#050911] p-2 shadow-[0_0_70px_rgba(14,165,233,0.14)]"
+          >
             <MapContainer
-              center={torontoCenter}
-              zoom={11}
+              center={activeCity.center}
+              zoom={activeCity.zoom}
               scrollWheelZoom
               className="h-[62vh] w-full rounded-[1.25rem] md:h-[68vh]"
             >
+              <MapRecenter center={activeCity.center} zoom={activeCity.zoom} />
               <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; CARTO'
                 url="https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png"
@@ -626,9 +694,10 @@ export function NightMapExperience() {
                 opacity={0.82}
               />
 
+              {/* City center marker + boundary for ALL cities */}
               <Circle
-                center={torontoCenter}
-                radius={TORONTO_TARGET_RADIUS_M}
+                center={activeCity.center}
+                radius={16500}
                 pathOptions={{
                   color: "#e2e8f0",
                   weight: 2,
@@ -637,12 +706,12 @@ export function NightMapExperience() {
                 }}
               >
                 <Tooltip direction="top" offset={[0, -6]}>
-                  <span className="text-xs font-semibold">Toronto focus boundary (~16.5 km)</span>
+                  <span className="text-xs font-semibold">{activeCity.label} focus boundary (~16.5 km)</span>
                 </Tooltip>
               </Circle>
 
               <Circle
-                center={torontoCenter}
+                center={activeCity.center}
                 radius={5000}
                 pathOptions={{
                   color: "#22d3ee",
@@ -653,7 +722,7 @@ export function NightMapExperience() {
               />
 
               <CircleMarker
-                center={torontoCenter}
+                center={activeCity.center}
                 radius={5}
                 pathOptions={{
                   color: "#0f172a",
@@ -663,11 +732,12 @@ export function NightMapExperience() {
                 }}
               >
                 <Tooltip direction="top" offset={[0, -6]}>
-                  <span className="text-xs font-semibold">Toronto target center</span>
+                  <span className="text-xs font-semibold">{activeCity.label} center</span>
                 </Tooltip>
               </CircleMarker>
 
-              {enrichedNeighborhoods.map((entry) => {
+              {/* Toronto-specific neighborhood overlays */}
+              {isToronto && enrichedNeighborhoods.map((entry) => {
                 const fillFromTemp = heatColor(entry.projectedTemp);
                 const fillFromNhvi = nhviColor(entry.breakdown.score);
                 const heatIntensity = clamp((entry.projectedTemp - 23.5) / 4.5, 0, 1);
@@ -768,7 +838,7 @@ export function NightMapExperience() {
                 );
               })}
 
-              {layers.temp &&
+              {isToronto && layers.temp &&
                 heatHotspots.map((entry) => (
                   <CircleMarker
                     key={`heat-hotspot-${entry.neighborhood.id}`}
@@ -791,6 +861,100 @@ export function NightMapExperience() {
                     </Tooltip>
                   </CircleMarker>
                 ))}
+
+              {/* Non-Toronto: render full detailed neighborhoods from city data */}
+              {!isToronto && (cityNeighborhoods[selectedCityId] ?? []).map((hood, idx) => {
+                const heatNorm = Math.min(1, Math.max(0, (hood.nighttimeMinC - 20) / 14));
+                const fillColor = heatNorm < 0.5
+                  ? interpolateColor("#0ea5e9", "#f59e0b", heatNorm / 0.5)
+                  : interpolateColor("#f59e0b", "#dc2626", (heatNorm - 0.5) / 0.5);
+                const fillOpacity = 0.45 + heatNorm * 0.33;
+
+                return (
+                  <Fragment key={hood.id}>
+                    <Polygon
+                      positions={hood.footprint}
+                      pathOptions={{
+                        color: hood.historicalMarginalization ? "#a855f7" : "#1f2937",
+                        weight: 1.3,
+                        fillColor,
+                        fillOpacity,
+                        dashArray: hood.historicalMarginalization ? "5 7" : undefined,
+                      }}
+                    >
+                      <Tooltip>
+                        <div className="space-y-1">
+                          <p className="font-semibold">{hood.name}</p>
+                          <p>Night min: {hood.nighttimeMinC.toFixed(1)}C</p>
+                          <p>Vulnerability: {hood.vulnerabilityScore}</p>
+                          <p>District: {hood.district}</p>
+                        </div>
+                      </Tooltip>
+                    </Polygon>
+
+                    {/* Canopy marker */}
+                    <CircleMarker
+                      center={hood.center}
+                      radius={3 + hood.canopyPct / 8}
+                      pathOptions={{
+                        color: "#22d3ee",
+                        fillColor: "#34d399",
+                        fillOpacity: 0.3,
+                        weight: 1.2,
+                      }}
+                    />
+
+                    {/* Poverty marker */}
+                    <CircleMarker
+                      center={[hood.center[0] + 0.006, hood.center[1]]}
+                      radius={2.5 + hood.povertyPct / 9}
+                      pathOptions={{
+                        color: "#f472b6",
+                        fillColor: "#f43f5e",
+                        fillOpacity: 0.35,
+                        weight: 1,
+                      }}
+                    />
+
+                    {/* AC deficit marker */}
+                    <CircleMarker
+                      center={[hood.center[0] - 0.004, hood.center[1] + 0.006]}
+                      radius={2.5 + (100 - hood.acOwnershipPct) / 12}
+                      pathOptions={{
+                        color: "#7dd3fc",
+                        fillColor: "#0ea5e9",
+                        fillOpacity: 0.32,
+                        weight: 1,
+                      }}
+                    />
+
+                    {/* Heat hotspot ring for vulnerable neighborhoods */}
+                    {hood.vulnerabilityScore >= 75 && (
+                      <CircleMarker
+                        center={hood.center}
+                        radius={8}
+                        pathOptions={{
+                          color: "#ef4444",
+                          fillColor: "#ef4444",
+                          fillOpacity: 0.18,
+                          weight: 1.9,
+                          dashArray: "2 4",
+                        }}
+                      >
+                        <Tooltip>
+                          <div className="space-y-1">
+                            <p className="font-semibold">Heat hotspot</p>
+                            <p>{hood.name}</p>
+                            <p>Night min: {hood.nighttimeMinC.toFixed(1)}C</p>
+                            <p>Vulnerability: {hood.vulnerabilityScore}/100</p>
+                          </div>
+                        </Tooltip>
+                      </CircleMarker>
+                    )}
+                  </Fragment>
+                );
+              })}
+
 
               {layers.alerts &&
                 localAlerts.flatMap((alert) =>
@@ -1106,7 +1270,30 @@ export function NightMapExperience() {
             )}
           </article>
 
-          <article className="nb-card space-y-4">
+          <article
+            className="nb-card space-y-4"
+            onDoubleClick={() => {
+              setAiRequest({
+                mode: "map",
+                title: "Neighborhood Diagnostics Assistant",
+                subtitle: "Translates the selected neighborhood profile into practical next steps.",
+                context: {
+                  ...mapAiContext,
+                  widgetType: "selected-neighborhood-card",
+                  selectedNeighborhood: selected.neighborhood,
+                  recommendations,
+                },
+                defaultQuestion:
+                  "Interpret this selected-neighborhood panel and recommend the most effective immediate and medium-term interventions.",
+                suggestions: [
+                  "What are the strongest drivers of this neighborhood's risk?",
+                  "Which interventions should come first and why?",
+                  "How should teams communicate this profile to residents?",
+                  "What confidence limits should be acknowledged?",
+                ],
+              });
+            }}
+          >
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Selected Neighborhood</p>
@@ -1221,19 +1408,7 @@ export function NightMapExperience() {
         </aside>
       </section>
 
-      <AiInsightCard
-        mode="map"
-        title="AI Map Briefing"
-        subtitle="Generate a neighborhood-specific interpretation of map signals, key risks, and highest-leverage interventions."
-        context={mapAiContext}
-        defaultQuestion="Interpret this neighborhood map profile and recommend immediate plus medium-term actions with clear rationale."
-        suggestions={[
-          "What does this neighborhood profile imply for tonight's risk operations?",
-          "Which interventions best match the current drivers and why?",
-          "Give a short briefing for city operations and community partners.",
-          "How should we prioritize alerts, cooling sites, and outreach steps?",
-        ]}
-      />
+      <ContextualAiDrawer request={aiRequest} onClose={() => setAiRequest(null)} />
     </main>
   );
 }

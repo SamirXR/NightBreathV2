@@ -23,16 +23,18 @@ import {
   YAxis,
 } from "recharts";
 
-import { AiInsightCard } from "@/components/ui/ai-insight-card";
+import { ContextualAiDrawer, type ContextualAiRequest } from "@/components/ui/contextual-ai-drawer";
 import { RiskPill } from "@/components/ui/risk-pill";
 import { StableResponsiveContainer } from "@/components/ui/stable-responsive-container";
 import { useIsClient } from "@/hooks/use-is-client";
 import { interventions, timelineOrder } from "@/lib/data/interventions";
 import { neighborhoods } from "@/lib/data/neighborhoods";
+import { globalTop10VulnerableLocations } from "@/lib/data/global-top10";
 import { getRiskTier, scoreNeighborhood } from "@/lib/nhvi";
 import { exportNightBreathBrief } from "@/lib/pdf/export-brief";
 import { buildInterventionPlan } from "@/lib/plan-builder";
 import { Intervention, RiskTier, TimelineTier } from "@/lib/types";
+import { ToolkitCarousel } from "./toolkit-carousel";
 
 const timelineIcons: Record<TimelineTier, ComponentType<{ size?: number; className?: string }>> = {
   Immediate: HandHeart,
@@ -61,23 +63,38 @@ function costBand(costPerUnit: number): "Low" | "Medium" | "High" {
 
 export function ToolkitExperience() {
   const isMounted = useIsClient();
+  const [aiRequest, setAiRequest] = useState<ContextualAiRequest | null>(null);
 
   const [timelineFilter, setTimelineFilter] = useState<"All" | TimelineTier>("All");
   const [costFilter, setCostFilter] = useState<"All" | "Low" | "Medium" | "High">("All");
   const [sortBy, setSortBy] = useState<"cooling" | "cost" | "equity">("equity");
   const [indigenousOnly, setIndigenousOnly] = useState(false);
 
+  // Global cities for plan builder
+  const planCities = useMemo(() => [
+    { id: "toronto", label: "Toronto, Canada", ndGainScore: 68.0 },
+    ...globalTop10VulnerableLocations.map((c) => ({
+      id: c.id,
+      label: `${c.country}, ${c.capital}`,
+      ndGainScore: c.ndGainScore,
+    })),
+  ], []);
+
+  const [selectedPlanCityId, setSelectedPlanCityId] = useState("delhi");
+  const selectedPlanCity = planCities.find((c) => c.id === selectedPlanCityId) ?? planCities[0];
+
+  // Auto-derive risk tier from ND-GAIN score
+  const riskTierInput = useMemo<RiskTier>(() => {
+    const score = selectedPlanCity.ndGainScore;
+    if (score >= 60) return "Low Risk";
+    if (score >= 48) return "Moderate";
+    if (score >= 40) return "High Risk";
+    return "Critical";
+  }, [selectedPlanCity]);
+
   const [selectedNeighborhoodId, setSelectedNeighborhoodId] = useState("moss-park");
   const selectedNeighborhood =
     neighborhoods.find((neighborhood) => neighborhood.id === selectedNeighborhoodId) ?? neighborhoods[0];
-
-  const [riskTierInput, setRiskTierInput] = useState<RiskTier>(
-    getRiskTier(scoreNeighborhood(selectedNeighborhood).score),
-  );
-
-  useEffect(() => {
-    setRiskTierInput(getRiskTier(scoreNeighborhood(selectedNeighborhood).score));
-  }, [selectedNeighborhood]);
 
   const filteredInterventions = useMemo(() => {
     return interventions
@@ -198,8 +215,8 @@ export function ToolkitExperience() {
       title: "NightBreath Intervention Plan Brief",
       subtitle:
         "One-page implementation roadmap combining neighborhood vulnerability profile and phased cooling interventions.",
-      location: `${selectedNeighborhood.name}, ${selectedNeighborhood.borough}`,
-      riskTier: `${riskTierInput} | NHVI ${scoreNeighborhood(selectedNeighborhood).score.toFixed(1)}`,
+      location: `${selectedPlanCity.label}`,
+      riskTier: `${riskTierInput} | ND-GAIN ${selectedPlanCity.ndGainScore}`,
       generatedAt: new Date().toLocaleString("en-CA"),
       metrics: [
         { label: "Nighttime minimum", value: `${selectedNeighborhood.nighttimeMinC.toFixed(1)}C` },
@@ -227,6 +244,7 @@ export function ToolkitExperience() {
 
   return (
     <main className="space-y-8 pb-16 pt-8">
+      <ToolkitCarousel />
       <section className="nb-card nb-card-glow space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -237,6 +255,9 @@ export function ToolkitExperience() {
             <p className="mt-3 max-w-3xl text-sm leading-relaxed text-slate-300 md:text-base">
               Built with a Two-Eyed Seeing frame: Indigenous engineering knowledge and western climate
               science are treated as co-equal systems for resilient nighttime cooling.
+            </p>
+            <p className="mt-2 text-xs text-cyan-100/90">
+              Double-click the intervention explorer or plan builder sections to open contextual AI guidance.
             </p>
           </div>
 
@@ -333,7 +354,29 @@ export function ToolkitExperience() {
         </div>
       </section>
 
-      <section className="nb-card space-y-4">
+      <section
+        className="nb-card space-y-4"
+        onDoubleClick={() => {
+          setAiRequest({
+            mode: "toolkit",
+            title: "Intervention Explorer Assistant",
+            subtitle: "Analyzes filtered interventions and recommends practical, equity-first priorities.",
+            context: {
+              ...toolkitAiContext,
+              widgetType: "intervention-explorer",
+              visibleInterventions: filteredInterventions.slice(0, 20),
+            },
+            defaultQuestion:
+              "Based on the visible interventions and active filters, recommend the best staged strategy.",
+            suggestions: [
+              "Which interventions are best for immediate cooling and equity impact?",
+              "What are the trade-offs of this filtered shortlist?",
+              "Recommend a low-cost first month with measurable outcomes.",
+              "How should we balance complexity against urgency?",
+            ],
+          });
+        }}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-2xl font-semibold text-white">Intervention Explorer</h2>
           <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 text-xs text-slate-300">
@@ -388,7 +431,30 @@ export function ToolkitExperience() {
         </div>
       </section>
 
-      <section className="nb-card nb-card-glow space-y-4">
+      <section
+        className="nb-card nb-card-glow space-y-4"
+        onDoubleClick={() => {
+          setAiRequest({
+            mode: "toolkit",
+            title: "Neighborhood Plan Builder Assistant",
+            subtitle: "Interprets the generated plan and suggests a defensible implementation sequence.",
+            context: {
+              ...toolkitAiContext,
+              widgetType: "plan-builder",
+              generatedPlan,
+              chartData,
+            },
+            defaultQuestion:
+              "Create a concise action brief from this generated plan with immediate, short-term, and medium-term priorities.",
+            suggestions: [
+              "What should happen in the first 14 days?",
+              "Which dependencies could block this plan?",
+              "How should teams communicate uncertainty and confidence?",
+              "Draft an operations brief for municipal and community partners.",
+            ],
+          });
+        }}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex items-center gap-2">
             <Waves size={16} className="text-cyan-300" />
@@ -405,40 +471,36 @@ export function ToolkitExperience() {
 
         <div className="grid gap-4 md:grid-cols-3">
           <label className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm text-slate-200">
-            Neighborhood
+            City
             <select
-              value={selectedNeighborhood.id}
-              onChange={(event) => setSelectedNeighborhoodId(event.target.value)}
+              value={selectedPlanCityId}
+              onChange={(event) => setSelectedPlanCityId(event.target.value)}
               className="mt-2 w-full rounded-lg border border-white/15 bg-slate-900/90 px-3 py-2 text-sm text-slate-100"
             >
-              {neighborhoods.map((neighborhood) => (
-                <option key={neighborhood.id} value={neighborhood.id}>
-                  {neighborhood.name}
+              {planCities.map((city) => (
+                <option key={city.id} value={city.id}>
+                  {city.label}
                 </option>
               ))}
             </select>
           </label>
 
-          <label className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm text-slate-200">
-            Risk tier input
-            <select
-              value={riskTierInput}
-              onChange={(event) => setRiskTierInput(event.target.value as RiskTier)}
-              className="mt-2 w-full rounded-lg border border-white/15 bg-slate-900/90 px-3 py-2 text-sm text-slate-100"
-            >
-              <option value="Low Risk">Low Risk</option>
-              <option value="Moderate">Moderate</option>
-              <option value="High Risk">High Risk</option>
-              <option value="Critical">Critical</option>
-            </select>
-          </label>
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Risk Tier (auto)</p>
+            <p className="mt-2 text-lg font-semibold text-white">{riskTierInput}</p>
+            <p className="text-xs text-slate-400 mt-1">ND-GAIN Score: {selectedPlanCity.ndGainScore}</p>
+          </div>
 
           <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
-            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Selected profile</p>
-            <p className="mt-2 text-lg font-semibold text-white">{selectedNeighborhood.name}</p>
-            <p className="text-sm text-slate-400">{selectedNeighborhood.borough}</p>
+            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Selected City</p>
+            <p className="mt-2 text-lg font-semibold text-white">{selectedPlanCity.label}</p>
             <div className="mt-3">
-              <RiskPill score={scoreNeighborhood(selectedNeighborhood).score} />
+              <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${
+                riskTierInput === "Critical" ? "border border-red-300/40 bg-red-500/15 text-red-100" :
+                riskTierInput === "High Risk" ? "border border-orange-300/40 bg-orange-500/15 text-orange-100" :
+                riskTierInput === "Moderate" ? "border border-amber-300/40 bg-amber-500/15 text-amber-100" :
+                "border border-emerald-300/40 bg-emerald-500/15 text-emerald-100"
+              }`}>{riskTierInput}</span>
             </div>
           </div>
         </div>
@@ -530,19 +592,7 @@ export function ToolkitExperience() {
         </article>
       </section>
 
-      <AiInsightCard
-        mode="toolkit"
-        title="AI Intervention Copilot"
-        subtitle="Generate a pragmatic, equity-first implementation recommendation using your selected neighborhood profile and active intervention filters."
-        context={toolkitAiContext}
-        defaultQuestion="Create a 90-day action plan for this neighborhood with immediate actions, quick wins, and one medium-term investment."
-        suggestions={[
-          "Prioritize 3 interventions under medium complexity with highest equity impact.",
-          "Recommend a low-cost first month plan with measurable outcomes.",
-          "What tradeoffs should we expect if we prioritize speed over infrastructure depth?",
-          "Give a phased rollout with risks, dependencies, and mitigation actions.",
-        ]}
-      />
+      <ContextualAiDrawer request={aiRequest} onClose={() => setAiRequest(null)} />
     </main>
   );
 }

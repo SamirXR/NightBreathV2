@@ -1,4 +1,4 @@
-import { canadaTop10Methodology } from "@/lib/data/canada-top10";
+import { globalTop10Methodology } from "@/lib/data/global-top10";
 import { mapApiCatalog } from "@/lib/data/map-api-catalog";
 import { scienceCitations } from "@/lib/data/science";
 
@@ -30,7 +30,7 @@ const usageByApiId: Record<string, SourceUsage[]> = {
     {
       page: "Pulse",
       href: "/pulse",
-      feature: "Real-time weather inputs for thermal stress scoring across Canada.",
+      feature: "Real-time weather inputs for thermal stress scoring across global vulnerability hotspots.",
     },
     {
       page: "Night Signals",
@@ -94,11 +94,6 @@ const usageByApiId: Record<string, SourceUsage[]> = {
       href: "/map",
       feature: "Strategic census enrichment for future equity layers.",
     },
-    {
-      page: "Dashboard",
-      href: "/dashboard",
-      feature: "Strategic future enrichment for socioeconomic diagnostics.",
-    },
   ],
 };
 
@@ -116,9 +111,9 @@ const scientificEntries: SourceEntry[] = scienceCitations.map((citation) => ({
       feature: "Evidence framing for the platform narrative and crisis signals.",
     },
     {
-      page: "Dashboard",
-      href: "/dashboard",
-      feature: "Evidence anchors for NHVI interpretation and risk storytelling.",
+      page: "Night Signals",
+      href: "/nightbreath",
+      feature: "Evidence anchors for trend interpretation and risk storytelling.",
     },
   ],
 }));
@@ -189,17 +184,17 @@ const signalsExclusiveEntries: SourceEntry[] = [
 
 const methodologyEntries: SourceEntry[] = [
   {
-    id: "canada-top10-methodology",
-    title: canadaTop10Methodology.label,
-    provider: "Statistics Canada",
-    url: canadaTop10Methodology.sourceUrl,
-    note: canadaTop10Methodology.source,
+    id: "global-vulnerability-top10-methodology",
+    title: globalTop10Methodology.label,
+    provider: "Notre Dame Global Adaptation Initiative (ND-GAIN)",
+    url: globalTop10Methodology.sourceUrl,
+    note: `${globalTop10Methodology.source} Download: ${globalTop10Methodology.downloadUrl}`,
     status: "Reference",
     usedIn: [
       {
         page: "Pulse",
         href: "/pulse",
-        feature: "Defines the top-10 population-centre monitoring frame.",
+        feature: "Defines the top-10 global vulnerability monitoring frame.",
       },
     ],
   },

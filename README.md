@@ -289,3 +289,4 @@ Deploy via Vercel CLI or Git integration at https://vercel.com/new.
 | Public health teams | Near-term response decisions with live thermal data |
 | City infrastructure teams | Adaptation investment planning with equity scoring |
 | Community organizations | Outreach coordination, cooling access, mutual aid logistics |
+# NightBreathV2

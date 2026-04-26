@@ -14,9 +14,39 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
+import { useMemo, useState } from "react";
 
-import { AiInsightCard } from "@/components/ui/ai-insight-card";
+import { ContextualAiDrawer, type ContextualAiRequest } from "@/components/ui/contextual-ai-drawer";
 import { CountUp } from "@/components/ui/count-up";
+
+const PARTICLE_COLORS = [
+  "rgba(14, 165, 233, 0.5)",
+  "rgba(245, 158, 11, 0.5)",
+  "rgba(244, 63, 94, 0.45)",
+  "rgba(168, 85, 247, 0.4)",
+  "rgba(34, 211, 238, 0.45)",
+];
+
+// Deterministic pseudo-random values so SSR and client match
+function seededValues(count: number) {
+  const out: { size: number; left: number; delay: number; duration: number; color: string; blur: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const seed = ((i * 2654435761) >>> 0) / 4294967296; // Knuth multiplicative hash
+    const seed2 = (((i + 7) * 2246822519) >>> 0) / 4294967296;
+    const seed3 = (((i + 13) * 3266489917) >>> 0) / 4294967296;
+    out.push({
+      size: 3 + seed * 6,
+      left: seed2 * 100,
+      delay: seed * 8,
+      duration: 6 + seed3 * 8,
+      color: PARTICLE_COLORS[i % PARTICLE_COLORS.length],
+      blur: 1 + seed2 * 2,
+    });
+  }
+  return out;
+}
+
+const heroParticles = seededValues(32);
 
 const reveal = {
   hidden: { opacity: 0, y: 20 },
@@ -24,9 +54,10 @@ const reveal = {
 };
 
 export function HomeExperience() {
+  const [aiRequest, setAiRequest] = useState<ContextualAiRequest | null>(null);
   const homeAiContext = {
     mission: "Nighttime heat justice and operational adaptation planning",
-    products: ["Night Signals", "Canada Pulse", "Night Heat Map", "NHVI Dashboard", "Cooling Toolkit"],
+    products: ["Night Signals", "Global Pulse", "Night Heat Map", "Cooling Toolkit", "Sources Registry"],
     designLenses: ["Equity and Justice", "Practicality", "Two-Eyed Seeing", "Systems Thinking"],
     urgencySignals: {
       nightWarmingMultiplier: 2,
@@ -57,7 +88,7 @@ export function HomeExperience() {
       title: "Rapid Intervention Sprint",
       details:
         "Run overnight check-ins, cooling-site wayfinding, and low-cost home cooling supports in highest-burden blocks identified by NHVI.",
-      output: "Deliverable: weekly operations dashboard + issue escalation log.",
+      output: "Deliverable: weekly operations tracker + issue escalation log.",
     },
     {
       window: "Days 61-90",
@@ -119,20 +150,75 @@ export function HomeExperience() {
         transition={{ duration: 0.65, ease: "easeOut" }}
         className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-[radial-gradient(circle_at_15%_15%,rgba(251,191,36,0.2),transparent_35%),radial-gradient(circle_at_85%_15%,rgba(236,72,153,0.15),transparent_35%),radial-gradient(circle_at_50%_70%,rgba(14,165,233,0.22),transparent_52%),#05070f] p-8 md:p-12"
       >
+        {/* Sweep gradient */}
         <div className="absolute inset-0 bg-[linear-gradient(120deg,transparent_0%,rgba(14,165,233,0.08)_35%,transparent_80%)]" />
+
+        {/* Heat particle field */}
+        <div className="hero-particles">
+          {heroParticles.map((p, i) => (
+            <div
+              key={i}
+              className="hero-particle"
+              style={{
+                width: p.size,
+                height: p.size,
+                left: `${p.left}%`,
+                bottom: "0%",
+                background: `radial-gradient(circle, ${p.color}, transparent)`,
+                animationDuration: `${p.duration}s`,
+                animationDelay: `${p.delay}s`,
+                filter: `blur(${p.blur}px)`,
+              }}
+            />
+          ))}
+        </div>
+
         <div className="relative z-10 max-w-4xl space-y-6">
           <p className="nb-kicker">Climate Intelligence Platform</p>
-          <h1 className="font-display text-4xl font-semibold tracking-tight text-white md:text-6xl">
+
+          <motion.h1
+            className="font-display text-4xl font-semibold tracking-tight text-white md:text-6xl"
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.15 }}
+          >
             Climate change kills at night.
-            <span className="block text-cyan-200">Who gets to sleep cool is a justice question.</span>
-          </h1>
-          <p className="max-w-3xl text-base leading-relaxed text-slate-200 md:text-lg">
+            <motion.span
+              className="block text-cyan-200"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, delay: 0.4 }}
+            >
+              Who gets to sleep cool is a justice question.
+            </motion.span>
+          </motion.h1>
+
+          <motion.p
+            className="max-w-3xl text-base leading-relaxed text-slate-200 md:text-lg"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.6, delay: 0.6 }}
+          >
             NightBreath reveals a hidden urban emergency: nighttime minimum temperatures are rising faster than
             daytime highs, and the first neighborhoods to lose safe sleep are overwhelmingly low-income,
             racialized, and historically marginalized.
-          </p>
+          </motion.p>
 
-          <div className="flex flex-wrap gap-3">
+          <motion.p
+            className="text-xs uppercase tracking-[0.14em] text-cyan-100/85"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.5, delay: 0.75 }}
+          >
+            Double-click major insight sections to open a contextual AI assistant on the right.
+          </motion.p>
+
+          <motion.div
+            className="flex flex-wrap gap-3"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.85 }}
+          >
             <Link href="/nightbreath" className="nb-primary-btn">
               Open night signals <ArrowRight size={15} />
             </Link>
@@ -140,12 +226,12 @@ export function HomeExperience() {
               Explore the map <ArrowRight size={15} />
             </Link>
             <Link href="/pulse" className="nb-secondary-btn">
-              Open live Canada pulse
+              Open live global pulse
             </Link>
             <Link href="/toolkit" className="nb-secondary-btn">
               Build an intervention plan
             </Link>
-          </div>
+          </motion.div>
         </div>
       </motion.section>
 
@@ -204,6 +290,32 @@ export function HomeExperience() {
         variants={reveal}
         transition={{ duration: 0.6, ease: "easeOut" }}
         className="nb-card space-y-5"
+        onDoubleClick={() => {
+          setAiRequest({
+            mode: "home",
+            title: "Platform Architecture Assistant",
+            subtitle: "Explains how the full NightBreath toolchain works together and what to prioritize.",
+            context: {
+              ...homeAiContext,
+              widgetType: "tool-architecture",
+              toolLinks: [
+                { name: "Night Signals", href: "/nightbreath" },
+                { name: "Global Pulse", href: "/pulse" },
+                { name: "Night Heat Map", href: "/map" },
+                { name: "Cooling Toolkit", href: "/toolkit" },
+                { name: "Sources", href: "/sources" },
+              ],
+            },
+            defaultQuestion:
+              "Explain how these five tools should be used together in a real-world operational workflow.",
+            suggestions: [
+              "What is the best sequence for using these tools in an emergency?",
+              "Which pages are most useful for policy leaders vs operations teams?",
+              "How should this architecture be explained to stakeholders?",
+              "What are the key strengths and current limitations?",
+            ],
+          });
+        }}
       >
         <div>
           <p className="nb-kicker">Our Five Tools</p>
@@ -224,9 +336,9 @@ export function HomeExperience() {
 
           <Link href="/pulse" className="group rounded-2xl border border-white/10 bg-white/[0.03] p-5 transition hover:border-rose-300/35 hover:bg-rose-500/10">
             <Activity size={22} className="text-rose-200" />
-            <h3 className="mt-3 font-display text-xl font-semibold text-white">Canada Pulse</h3>
+            <h3 className="mt-3 font-display text-xl font-semibold text-white">Global Pulse</h3>
             <p className="mt-2 text-sm leading-relaxed text-slate-300">
-              Real-time free-API monitoring across Canada&apos;s top 10 population centres with thermal stress ranking.
+              Real-time free-API monitoring across top global vulnerability hotspots with thermal stress ranking.
             </p>
             <p className="mt-4 inline-flex items-center gap-2 text-sm text-rose-200">
               Open pulse <ArrowRight size={14} className="transition group-hover:translate-x-0.5" />
@@ -244,14 +356,14 @@ export function HomeExperience() {
             </p>
           </Link>
 
-          <Link href="/dashboard" className="group rounded-2xl border border-white/10 bg-white/[0.03] p-5 transition hover:border-violet-300/35 hover:bg-violet-500/10">
+          <Link href="/sources" className="group rounded-2xl border border-white/10 bg-white/[0.03] p-5 transition hover:border-violet-300/35 hover:bg-violet-500/10">
             <ChartNoAxesCombined size={22} className="text-violet-200" />
-            <h3 className="mt-3 font-display text-xl font-semibold text-white">NHVI Dashboard</h3>
+            <h3 className="mt-3 font-display text-xl font-semibold text-white">Sources Registry</h3>
             <p className="mt-2 text-sm leading-relaxed text-slate-300">
-              Weighted factor diagnostics, divergence trends, and equity-gap measurement across Toronto.
+              Audit every scientific reference, API, and methodology input used across the platform.
             </p>
             <p className="mt-4 inline-flex items-center gap-2 text-sm text-violet-200">
-              Open dashboard <ArrowRight size={14} className="transition group-hover:translate-x-0.5" />
+              Open sources <ArrowRight size={14} className="transition group-hover:translate-x-0.5" />
             </p>
           </Link>
 
@@ -275,6 +387,28 @@ export function HomeExperience() {
         variants={reveal}
         transition={{ duration: 0.6, ease: "easeOut" }}
         className="nb-card space-y-5"
+        onDoubleClick={() => {
+          setAiRequest({
+            mode: "home",
+            title: "90-Day Delivery Assistant",
+            subtitle: "Converts milestones, commitments, and safeguards into an executable delivery plan.",
+            context: {
+              ...homeAiContext,
+              widgetType: "operational-accountability",
+              pilotMilestones,
+              impactCommitments,
+              systemSafeguards,
+            },
+            defaultQuestion:
+              "Turn this accountability section into a practical 90-day execution and governance checklist.",
+            suggestions: [
+              "What should teams do in the first 30 days?",
+              "Which metrics are most important for proving impact?",
+              "What governance risks should we watch from day one?",
+              "Draft a concise accountability briefing from this section.",
+            ],
+          });
+        }}
       >
         <div>
           <p className="nb-kicker">Operational Accountability</p>
@@ -336,7 +470,7 @@ export function HomeExperience() {
             <p className="text-xs uppercase tracking-[0.2em] text-cyan-200">Execution speed</p>
             <p className="mt-2 text-lg font-semibold text-cyan-100">Rapid demo-ready architecture</p>
             <p className="mt-2 text-sm leading-relaxed text-cyan-100/90">
-              Single URL with live pulse, map, dashboard, and toolkit. Fast to explain under time pressure.
+              Single URL with live pulse, map, signals, toolkit, and source audit. Fast to explain under pressure.
             </p>
           </article>
 
@@ -455,19 +589,7 @@ export function HomeExperience() {
         </article>
       </motion.section>
 
-      <AiInsightCard
-        mode="home"
-        title="AI Strategy Copilot"
-        subtitle="Generate concise decision-ready strategy notes with evidence cues and practical next-step actions."
-        context={homeAiContext}
-        defaultQuestion="Create a decision-ready briefing for NightBreath with top priorities, a timeline, and measurable actions."
-        suggestions={[
-          "Draft a concise decision brief for municipal climate teams.",
-          "How should we explain Two-Eyed Seeing to technical and policy audiences?",
-          "What are the top measurable outcomes we should track this quarter?",
-          "Summarize the platform's strongest implementation strengths.",
-        ]}
-      />
+      <ContextualAiDrawer request={aiRequest} onClose={() => setAiRequest(null)} />
 
       <footer className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-xs text-slate-400">
         NightBreath operational prototype. Mock model layers are combined with live diagnostics and

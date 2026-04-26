@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Space_Grotesk, Space_Mono } from "next/font/google";
 
 import { TopNav } from "@/components/layout/top-nav";
+import { PageTransition } from "@/components/layout/page-transition";
 
 import "./globals.css";
 
@@ -37,8 +38,13 @@ export default function RootLayout({
     >
       <body className="min-h-full bg-[var(--bg-base)] text-slate-100">
         <div className="site-bg min-h-screen">
+          <div className="nb-orb nb-orb--cyan" />
+          <div className="nb-orb nb-orb--violet" />
+          <div className="nb-orb nb-orb--amber" />
           <TopNav />
-          <div className="mx-auto w-full max-w-[1400px] px-4 md:px-8">{children}</div>
+          <div className="relative z-10 mx-auto w-full max-w-[1400px] px-4 md:px-8">
+            <PageTransition>{children}</PageTransition>
+          </div>
         </div>
       </body>
     </html>

@@ -7,6 +7,7 @@ import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
 
 import { buildGibsTileUrl } from "@/lib/nightbreath/api";
 import type { NasaGibsLayer, NeighborhoodInsight } from "@/lib/nightbreath/types";
+import { globalTop10VulnerableLocations } from "@/lib/data/global-top10";
 
 type NightMapProps = {
   neighborhoods: NeighborhoodInsight[];
@@ -90,8 +91,8 @@ export default function NightMap({ neighborhoods, layers, defaultDate }: NightMa
       </div>
 
       <MapContainer
-        center={[43.68, -79.39]}
-        zoom={10.25}
+        center={[20, 0]}
+        zoom={2}
         scrollWheelZoom
         className="h-[560px] w-full"
       >
@@ -105,25 +106,24 @@ export default function NightMap({ neighborhoods, layers, defaultDate }: NightMa
           opacity={overlayOpacity / 100}
           attribution='NASA GIBS <a href="https://earthdata.nasa.gov/gibs" target="_blank">WMTS</a>'
         />
-
-        {neighborhoods.map((neighborhood) => (
+        
+        {globalTop10VulnerableLocations.map((city) => (
           <CircleMarker
-            key={neighborhood.id}
-            center={[neighborhood.latitude, neighborhood.longitude]}
-            radius={Math.max(6, neighborhood.vulnerabilityScore / 8)}
+            key={city.id}
+            center={[city.latitude, city.longitude]}
+             radius={6}
             pathOptions={{
-              color: scoreColor(neighborhood.vulnerabilityScore),
-              fillColor: scoreColor(neighborhood.vulnerabilityScore),
-              fillOpacity: 0.55,
+              color: "#3b82f6",
+              fillColor: "#60a5fa",
+              fillOpacity: 0.6,
               weight: 1,
             }}
           >
             <Popup>
               <div className="space-y-1 text-sm">
-                <p className="font-semibold">{neighborhood.name}</p>
-                <p>Vulnerability Score: {neighborhood.vulnerabilityScore}</p>
-                <p>Modeled Night Exposure: {neighborhood.modeledExposureNightC.toFixed(1)}C</p>
-                <p>Warming Since 2000: +{neighborhood.warmingSince2000C.toFixed(1)}C</p>
+                <p className="font-semibold">{city.country} ({city.capital})</p>
+                <p>Population: {new Intl.NumberFormat("en-US").format(city.population)}</p>
+                <p>Vulnerability Score: {city.ndGainScore}</p>
               </div>
             </Popup>
           </CircleMarker>

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { canadaTop10Cities, canadaTop10Methodology } from "@/lib/data/canada-top10";
+import { globalTop10Methodology, globalTop10VulnerableLocations } from "@/lib/data/global-top10";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +35,7 @@ interface OpenMeteoAirEntry {
   };
 }
 
-interface CityLiveMetrics {
+interface LocationLiveMetrics {
   timezone: string;
   localObservationTime: string | null;
   isDay: number;
@@ -116,15 +116,15 @@ function buildLocationMap<T extends { location_id?: number }>(entries: T[]): Map
   return map;
 }
 
-function hasUsableWeather(metrics: CityLiveMetrics): boolean {
+function hasUsableWeather(metrics: LocationLiveMetrics): boolean {
   return (
     metrics.localObservationTime !== null &&
-    (metrics.temperatureC !== 0 || metrics.apparentTemperatureC !== 0) &&
-    metrics.humidityPct > 0
+    Number.isFinite(metrics.temperatureC) &&
+    Number.isFinite(metrics.apparentTemperatureC)
   );
 }
 
-function hasUsableAir(metrics: CityLiveMetrics): boolean {
+function hasUsableAir(metrics: LocationLiveMetrics): boolean {
   return metrics.usAqi > 0 || metrics.pm25 > 0 || metrics.pm10 > 0;
 }
 
@@ -181,8 +181,8 @@ function buildActionMessage(riskBand: RiskBand, isDay: number): string {
 }
 
 export async function GET(request: NextRequest) {
-  const latitudes = canadaTop10Cities.map((city) => city.latitude).join(",");
-  const longitudes = canadaTop10Cities.map((city) => city.longitude).join(",");
+  const latitudes = globalTop10VulnerableLocations.map((location) => location.latitude).join(",");
+  const longitudes = globalTop10VulnerableLocations.map((location) => location.longitude).join(",");
   const forceRefresh = request.nextUrl.searchParams.get("fresh") === "1";
 
   const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitudes}&longitude=${longitudes}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,is_day&timezone=auto`;
@@ -257,7 +257,7 @@ export async function GET(request: NextRequest) {
   const weatherByLocation = buildLocationMap(weatherEntries);
   const airByLocation = buildLocationMap(airEntries);
 
-  const cityMetrics: CityLiveMetrics[] = canadaTop10Cities.map((_, index) => {
+  const locationMetrics: LocationLiveMetrics[] = globalTop10VulnerableLocations.map((_, index) => {
     const weather = weatherByLocation.get(index);
     const air = airByLocation.get(index);
 
@@ -280,27 +280,13 @@ export async function GET(request: NextRequest) {
     };
   });
 
-  const unresolvedCityCount = cityMetrics.filter(
-    (city) => !hasUsableWeather(city) || !hasUsableAir(city),
+  const unresolvedLocationCount = locationMetrics.filter(
+    (location) => !hasUsableWeather(location) || !hasUsableAir(location),
   ).length;
 
-  if (unresolvedCityCount > 0) {
-    return NextResponse.json(
-      {
-        message: `Open-Meteo returned incomplete data for ${unresolvedCityCount} city records.`,
-      },
-      {
-        status: 502,
-        headers: {
-          "Cache-Control": "no-store",
-        },
-      },
-    );
-  }
-
-  const cities = canadaTop10Cities
-    .map((city, index) => {
-      const metrics = cityMetrics[index];
+  const locations = globalTop10VulnerableLocations
+    .map((location, index) => {
+      const metrics = locationMetrics[index];
       const thermalStress = computeThermalStress(
         metrics.apparentTemperatureC,
         metrics.humidityPct,
@@ -311,7 +297,7 @@ export async function GET(request: NextRequest) {
       const riskBand = toRiskBand(thermalStress);
 
       return {
-        ...city,
+        ...location,
         ...metrics,
         thermalStress,
         riskBand,
@@ -321,15 +307,15 @@ export async function GET(request: NextRequest) {
     .sort((left, right) => right.thermalStress - left.thermalStress);
 
   const averageThermalStress = Number(
-    (cities.reduce((total, city) => total + city.thermalStress, 0) / cities.length).toFixed(1),
+    (locations.reduce((total, location) => total + location.thermalStress, 0) / locations.length).toFixed(1),
   );
-  const criticalCount = cities.filter((city) => city.riskBand === "Critical").length;
+  const criticalCount = locations.filter((location) => location.riskBand === "Critical").length;
 
   return NextResponse.json(
     {
       generatedAt: new Date().toISOString(),
       sources: {
-        populationRank: canadaTop10Methodology,
+        vulnerabilityRank: globalTop10Methodology,
         weatherApi: {
           label: "Open-Meteo Forecast API",
           url: "https://open-meteo.com/en/docs",
@@ -343,14 +329,19 @@ export async function GET(request: NextRequest) {
       },
       summary: {
         averageThermalStress,
-        highestStressCity: cities[0]?.name ?? null,
+        highestStressLocation: locations[0]?.country ?? null,
+        highestVulnerabilityLocation: globalTop10VulnerableLocations[0]?.country ?? null,
         criticalCount,
-        unresolvedCityCount,
+        unresolvedLocationCount,
       },
-      cities,
+      locations,
       errors: {
         weather: null,
         air: null,
+        dataCompleteness:
+          unresolvedLocationCount > 0
+            ? `${unresolvedLocationCount} locations had partial weather or air fields.`
+            : null,
         freshness: forceRefresh ? "Forced refresh requested via ?fresh=1" : null,
       },
     },

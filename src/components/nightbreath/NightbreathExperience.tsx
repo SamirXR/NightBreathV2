@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { format } from "date-fns";
 import { motion } from "framer-motion";
 import { AlertTriangle, ArrowUpRight, MoonStar, Waves } from "lucide-react";
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import useSWR from "swr";
 import {
   Area,
@@ -21,7 +21,7 @@ import {
   YAxis,
 } from "recharts";
 
-import { AiInsightCard } from "@/components/ui/ai-insight-card";
+import { ContextualAiDrawer, type ContextualAiRequest } from "@/components/ui/contextual-ai-drawer";
 import type { GlobalEvent, NightbreathDataset } from "@/lib/nightbreath/types";
 
 const NightMap = dynamic(() => import("@/components/nightbreath/NightMap"), {
@@ -83,6 +83,7 @@ function formatEventUtc(value: string): string {
 
 export default function NightbreathExperience({ dataset }: NightbreathExperienceProps) {
   const isMounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  const [aiRequest, setAiRequest] = useState<ContextualAiRequest | null>(null);
 
   const { data: liveEventsPayload } = useSWR<EventResponse>("/api/eonet", fetcher, {
     fallbackData: {
@@ -165,6 +166,9 @@ export default function NightbreathExperience({ dataset }: NightbreathExperience
             The heat does not leave when the sun does. In Toronto, minimum nighttime temperatures are rising faster
             than daytime highs. The body loses recovery windows, and mortality concentrates where cooling access has
             always been unequal.
+          </p>
+          <p className="mt-3 text-xs uppercase tracking-[0.14em] text-cyan-100/85">
+            Double-click any major chart or map block for a contextual AI interpretation drawer.
           </p>
 
           <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -261,6 +265,32 @@ export default function NightbreathExperience({ dataset }: NightbreathExperience
           whileInView="show"
           viewport={{ once: true, amount: 0.25 }}
           variants={sectionVariant(1)}
+          onDoubleClick={() => {
+            setAiRequest({
+              mode: "signals",
+              title: "Trend Acceleration Interpreter",
+              subtitle: "Explains what night-vs-day trend divergence means for upcoming risk and operations.",
+              context: {
+                ...signalsAiContext,
+                widgetType: "trend-acceleration",
+                trendData,
+                bodyBurden: {
+                  latestYear: dataset.metrics.latestYear,
+                  longestDangerousStreakLastYear: dataset.metrics.longestDangerousStreakLastYear,
+                  medianWetBulbSummerC: dataset.metrics.medianWetBulbSummerC,
+                  privilegedVsVulnerableGapC: dataset.metrics.privilegedVsVulnerableGapC,
+                },
+              },
+              defaultQuestion:
+                "Interpret this trend section and explain the immediate and seasonal implications for heat-health planning.",
+              suggestions: [
+                "What does the night/day divergence imply over the next 12 months?",
+                "Which vulnerable groups should be prioritized first?",
+                "Summarize this section in a decision-ready briefing.",
+                "What uncertainty should we communicate with these trends?",
+              ],
+            });
+          }}
         >
           <article className="rounded-3xl border border-white/12 bg-[#080b15d9] p-6 shadow-[0_20px_80px_rgba(0,0,0,0.45)]">
             <h2 className="font-display text-3xl text-[#fff2e5]">Nights Rise Faster Than Days</h2>
@@ -363,6 +393,27 @@ export default function NightbreathExperience({ dataset }: NightbreathExperience
           whileInView="show"
           viewport={{ once: true, amount: 0.25 }}
           variants={sectionVariant(2)}
+          onDoubleClick={() => {
+            setAiRequest({
+              mode: "signals",
+              title: "Threshold Nights Interpreter",
+              subtitle: "Turns threshold-night and heatwave pulse charts into concrete adaptation priorities.",
+              context: {
+                ...signalsAiContext,
+                widgetType: "threshold-and-heatwave",
+                thresholdData,
+                heatwaveNightSummaries: dataset.heatwaveNightSummaries,
+              },
+              defaultQuestion:
+                "Interpret these threshold and heatwave charts and recommend immediate and medium-term actions.",
+              suggestions: [
+                "What does this imply for overnight shelter and outreach operations?",
+                "How should we communicate threshold-night risk to the public?",
+                "What are the top operational triggers from this section?",
+                "Summarize this section for non-technical decision-makers.",
+              ],
+            });
+          }}
         >
           <article className="rounded-3xl border border-white/12 bg-[#070a13d9] p-6">
             <h2 className="font-display text-3xl text-[#fff2e7]">Threshold Nights Per Year</h2>
@@ -495,6 +546,30 @@ export default function NightbreathExperience({ dataset }: NightbreathExperience
           whileInView="show"
           viewport={{ once: true, amount: 0.25 }}
           variants={sectionVariant(3)}
+          onDoubleClick={() => {
+            setAiRequest({
+              mode: "map",
+              title: "Neighborhood Map Interpreter",
+              subtitle:
+                "Reads the neighborhood burden map and hazard context to explain what is happening and what to do next.",
+              context: {
+                ...signalsAiContext,
+                widgetType: "night-signals-neighborhood-map",
+                topHeatBurden,
+                latestEvents: latestEvents.slice(0, 10),
+              },
+              defaultQuestion:
+                "Explain what this map and hotspot section is showing and recommend top actions for tonight and this season.",
+              suggestions: [
+                "Which neighborhoods appear most at risk and why?",
+                "What immediate map-informed actions should teams take?",
+                "How should this map be explained to community partners?",
+                "What uncertainty caveats should accompany this interpretation?",
+              ],
+              visualContextTargetId: "signals-neighborhood-map",
+              visualContextLabel: "Night Signals neighborhood map",
+            });
+          }}
         >
           <div className="flex items-end justify-between gap-4">
             <div>
@@ -511,11 +586,13 @@ export default function NightbreathExperience({ dataset }: NightbreathExperience
             </div>
           </div>
 
-          <NightMap
-            neighborhoods={dataset.neighborhoodInsights}
-            layers={dataset.gibsLayers}
-            defaultDate={dataset.defaultGibsDate}
-          />
+          <div id="signals-neighborhood-map">
+            <NightMap
+              neighborhoods={dataset.neighborhoodInsights}
+              layers={dataset.gibsLayers}
+              defaultDate={dataset.defaultGibsDate}
+            />
+          </div>
 
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             {topHeatBurden.map((neighborhood) => (
@@ -538,27 +615,7 @@ export default function NightbreathExperience({ dataset }: NightbreathExperience
           </div>
         </motion.section>
 
-        <motion.section
-          initial="hidden"
-          whileInView="show"
-          viewport={{ once: true, amount: 0.25 }}
-          variants={sectionVariant(4)}
-        >
-          <AiInsightCard
-            mode="signals"
-            title="AI Signals Interpreter"
-            subtitle="Translate trend acceleration, heatwave burden, and live hazard context into an actionable climate-risk narrative."
-            context={signalsAiContext}
-            defaultQuestion="Summarize what the latest night trends imply for risk over the next season and suggest practical actions."
-            suggestions={[
-              "Explain the main signal shifts in plain language for decision-makers.",
-              "What does the current trajectory imply for vulnerable neighborhoods?",
-              "Give an evidence-backed short briefing with confidence caveats.",
-              "Recommend 3 actions to reduce nocturnal heat burden this season.",
-            ]}
-          />
-        </motion.section>
-
+        <ContextualAiDrawer request={aiRequest} onClose={() => setAiRequest(null)} />
       </main>
     </div>
   );

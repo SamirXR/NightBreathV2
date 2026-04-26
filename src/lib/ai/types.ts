@@ -1,4 +1,4 @@
-export const aiModes = ["home", "toolkit", "dashboard", "pulse", "map", "signals"] as const;
+export const aiModes = ["home", "toolkit", "pulse", "map", "signals"] as const;
 
 export type AiMode = (typeof aiModes)[number];
 
@@ -7,4 +7,5 @@ export interface AiInsightResponse {
   mode: AiMode;
   model: string;
   generatedAt: string;
+  usedVisualContext?: boolean;
 }
