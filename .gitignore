@@ -44,5 +44,6 @@ AGENTS.md
 CLAUDE.md
 HACKATHON_TEXT_PACK.md
 .env*
+test.py
 node_modules
 .next
